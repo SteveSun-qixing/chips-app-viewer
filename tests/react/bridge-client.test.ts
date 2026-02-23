@@ -6,17 +6,52 @@ import type { ChipsBridgeAPI } from '@/types/bridge';
 function createBridgeMock(): ChipsBridgeAPI {
   return {
     invoke: vi.fn(),
+    on: vi.fn(() => () => undefined),
+    once: vi.fn(() => () => undefined),
+    emit: vi.fn(),
     dialog: {
       showOpenDialog: vi.fn(),
+      showSaveDialog: vi.fn(),
+      showMessageBox: vi.fn(),
     },
     window: {
+      close: vi.fn(),
+      minimize: vi.fn(),
+      maximize: vi.fn(),
+      restore: vi.fn(),
       setTitle: vi.fn(),
+      setSize: vi.fn(),
+      getSize: vi.fn(),
+      setPosition: vi.fn(),
+      getPosition: vi.fn(),
       isFullScreen: vi.fn(),
       setFullScreen: vi.fn(),
+      setAlwaysOnTop: vi.fn(),
+      openPlugin: vi.fn(),
+      getInfo: vi.fn(),
     },
     plugin: {
       getSelf: vi.fn(),
       list: vi.fn(),
+      get: vi.fn(),
+      getCardPlugin: vi.fn(),
+      getLayoutPlugin: vi.fn(),
+      resolveFileUrl: vi.fn(),
+    },
+    clipboard: {
+      readText: vi.fn(),
+      writeText: vi.fn(),
+      readHTML: vi.fn(),
+      writeHTML: vi.fn(),
+      readImage: vi.fn(),
+      writeImage: vi.fn(),
+      clear: vi.fn(),
+    },
+    shell: {
+      openPath: vi.fn(),
+      showItemInFolder: vi.fn(),
+      openExternal: vi.fn(),
+      beep: vi.fn(),
     },
   };
 }
