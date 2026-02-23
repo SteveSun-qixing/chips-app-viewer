@@ -1,0 +1,11 @@
+# 开发阶段词汇表
+# 打包时会自动替换为系统词汇编码
+
+plugin:
+  name: "chips-app-viewer"
+  description: "Chips Viewer app plugin"
+
+common:
+  loading: "加载中..."
+  error: "发生错误"
+  retry: "重试"

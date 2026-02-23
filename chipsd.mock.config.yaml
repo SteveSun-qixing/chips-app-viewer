@@ -1,0 +1,16 @@
+# Chips Develop CLI Mock 配置
+# 用于开发模式下模拟 Bridge API 响应
+
+services:
+  # 示例: 模拟 i18n.translate 响应
+  # i18n.translate:
+  #   result: "翻译结果"
+
+events:
+  # 示例: 模拟事件数据
+  # theme.changed:
+  #   themeId: "default-theme"
+
+files:
+  # 示例: 模拟文件内容
+  # /test/file.txt: "文件内容"

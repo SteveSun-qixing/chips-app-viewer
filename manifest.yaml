@@ -1,0 +1,33 @@
+schemaVersion: "1.0.0"
+id: "chips-official.viewer"
+name: "Chips Viewer"
+version: "1.0.0"
+type: "app"
+publisher: "chips-official"
+description: "Card viewer app plugin for Chips ecosystem."
+icon: "assets/icon.png"
+
+entry:
+  main: "dist/index.html"
+
+permissions:
+  - file.read
+  - dialog.open
+  - window.control
+  - plugin.read
+
+capabilities:
+  fileTypes:
+    - ".card"
+  defaultFileTypes:
+    - ".card"
+
+compatibility:
+  host: "^1.0.0"
+
+window:
+  width: 1200
+  height: 800
+  minWidth: 640
+  minHeight: 480
+  resizable: true
