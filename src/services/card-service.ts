@@ -8,7 +8,12 @@ import {
   type ParsedCardData,
   type RendererCode,
 } from '@chips/sdk';
-import type { ChipsCardPluginEntry, ChipsPluginBridge } from '@/types/bridge';
+import type {
+  ChipsCardPluginEntry,
+  ChipsCardPluginRuntimeContext,
+  ChipsPluginBridge,
+  ChipsPluginBridgeRuntimeExtension,
+} from '@/types/bridge';
 
 export interface CardRenderOptions {
   isolationMode?: IsolationMode;
@@ -77,6 +82,40 @@ async function resolveRendererUrl(
   }
 
   return toFileUrl(rendererPath);
+}
+
+function resolveRendererUrlFromRuntimeContext(
+  runtimeContext: ChipsCardPluginRuntimeContext | null,
+): string | null {
+  if (!runtimeContext) {
+    return null;
+  }
+
+  if (isAbsoluteUrl(runtimeContext.rendererUrl)) {
+    return runtimeContext.rendererUrl;
+  }
+
+  if (isAbsoluteUrl(runtimeContext.rendererPath)) {
+    return runtimeContext.rendererPath;
+  }
+
+  return null;
+}
+
+async function resolveRuntimeContext(
+  pluginBridge: ChipsPluginBridge,
+  cardType: string,
+): Promise<ChipsCardPluginRuntimeContext | null> {
+  const runtimeBridge = pluginBridge as ChipsPluginBridge & ChipsPluginBridgeRuntimeExtension;
+  if (typeof runtimeBridge.getCardRuntimeContext !== 'function') {
+    return null;
+  }
+
+  try {
+    return await runtimeBridge.getCardRuntimeContext(cardType);
+  } catch {
+    return null;
+  }
 }
 
 async function fetchRendererHtml(rendererUrl: string): Promise<string | null> {
@@ -240,24 +279,33 @@ export class CardService implements ViewerCardService {
 
   private async loadHostRenderer(cardType: string): Promise<void> {
     const pluginBridge = resolvePluginBridge();
-    if (!pluginBridge?.getCardPlugin) {
+    if (!pluginBridge) {
       return;
     }
 
-    let pluginEntry: ChipsCardPluginEntry | null;
-    try {
-      pluginEntry = await pluginBridge.getCardPlugin(cardType);
-    } catch {
-      return;
-    }
+    const runtimeContext = await resolveRuntimeContext(pluginBridge, cardType);
+    let rendererUrl = resolveRendererUrlFromRuntimeContext(runtimeContext);
 
-    if (!pluginEntry) {
-      return;
-    }
-
-    const rendererUrl = await resolveRendererUrl(pluginBridge, pluginEntry);
     if (!rendererUrl) {
-      return;
+      if (!pluginBridge.getCardPlugin) {
+        return;
+      }
+
+      let pluginEntry: ChipsCardPluginEntry | null;
+      try {
+        pluginEntry = await pluginBridge.getCardPlugin(cardType);
+      } catch {
+        return;
+      }
+
+      if (!pluginEntry) {
+        return;
+      }
+
+      rendererUrl = await resolveRendererUrl(pluginBridge, pluginEntry);
+      if (!rendererUrl) {
+        return;
+      }
     }
 
     const rendererHtml = await fetchRendererHtml(rendererUrl);

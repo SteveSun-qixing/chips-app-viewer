@@ -128,6 +128,61 @@ describe('CardService', () => {
     );
   });
 
+  it('prefers Host runtime context channel when available', async () => {
+    const getCardRuntimeContext = vi.fn(async () => ({
+      pluginId: 'chips-official.rich-text-card',
+      cardType: 'RichTextCard',
+      rendererPath: 'dist/renderer/index.html',
+      rendererUrl: 'chips://plugin/chips-official.rich-text-card/dist/renderer/index.html',
+      editorPath: 'dist/editor/index.html',
+      editorUrl: 'chips://plugin/chips-official.rich-text-card/dist/editor/index.html',
+      permissions: ['resource.fetch'],
+      locale: 'en-US',
+      vocabularyVersion: 5,
+      vocabulary: {
+        'toolbar.bold': 'Bold',
+      },
+      decisionSource: 'fallback',
+    }));
+    const getCardPlugin = vi.fn(async () => null);
+    const resolveFileUrl = vi.fn();
+    const fetchMock = vi.fn(async () => {
+      return new Response('<!DOCTYPE html><html><head></head><body><div class="runtime-context"></div></body></html>', {
+        status: 200,
+      });
+    });
+
+    Object.defineProperty(window, 'chips', {
+      configurable: true,
+      writable: true,
+      value: {
+        plugin: {
+          getCardRuntimeContext,
+          getCardPlugin,
+          resolveFileUrl,
+        },
+      },
+    });
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      writable: true,
+      value: fetchMock,
+    });
+
+    const service = new CardService();
+    await service.renderParsedCard(createParsedCardData('RichTextCard'), document.createElement('div'));
+
+    expect(getCardRuntimeContext).toHaveBeenCalledWith('RichTextCard');
+    expect(getCardPlugin).not.toHaveBeenCalled();
+    expect(resolveFileUrl).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'chips://plugin/chips-official.rich-text-card/dist/renderer/index.html',
+    );
+
+    const [, rendererCode] = registerRendererMock.mock.calls[0] as [string, { html: string; css: string }];
+    expect(rendererCode.html).toContain('runtime-context');
+  });
+
   it('keeps SDK fallback path when Host plugin bridge is unavailable', async () => {
     const service = new CardService();
     await service.renderParsedCard(createParsedCardData('RichTextCard'), document.createElement('div'));
