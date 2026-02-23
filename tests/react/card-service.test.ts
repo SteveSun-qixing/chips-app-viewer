@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ParsedCardData } from '@chips/sdk';
 
+const rendererFetcherCtorMock = vi.fn();
 const fetchRenderersMock = vi.fn(async () => new Map());
 const registerRendererMock = vi.fn();
 const renderMock = vi.fn(() => ({
@@ -21,6 +22,10 @@ vi.mock('@chips/sdk', () => {
   }
 
   class RendererFetcher {
+    public constructor(options?: Record<string, unknown>) {
+      rendererFetcherCtorMock(options ?? {});
+    }
+
     public fetchRenderers = fetchRenderersMock;
     public registerRenderer = registerRendererMock;
     public clearCache = vi.fn();
@@ -56,6 +61,7 @@ function createParsedCardData(cardType = 'RichTextCard'): ParsedCardData {
 
 describe('CardService', () => {
   beforeEach(() => {
+    rendererFetcherCtorMock.mockReset();
     fetchRenderersMock.mockReset().mockResolvedValue(new Map());
     registerRendererMock.mockReset();
     renderMock.mockReset().mockReturnValue({
@@ -64,76 +70,29 @@ describe('CardService', () => {
       mountedCards: [],
       destroy: vi.fn(),
     });
+  });
 
-    Object.defineProperty(window, 'chips', {
-      configurable: true,
-      writable: true,
-      value: undefined,
-    });
+  it('creates RendererFetcher with unified plugin-chain options', () => {
+    new CardService();
 
-    Object.defineProperty(globalThis, 'fetch', {
-      configurable: true,
-      writable: true,
-      value: vi.fn(),
+    expect(rendererFetcherCtorMock).toHaveBeenCalledWith({
+      enableCache: true,
+      allowBuiltinRendererFallback: false,
     });
   });
 
-  it('pre-registers renderer code from Host plugin bridge before rendering', async () => {
-    const getCardPlugin = vi.fn(async () => ({
-      pluginId: 'chips-official.rich-text-card',
-      rendererPath: 'dist/renderer/index.html',
-      editorPath: 'dist/editor/index.html',
-    }));
-    const resolveFileUrl = vi.fn(async () => 'chips://plugin/chips-official.rich-text-card/dist/renderer/index.html');
-    const fetchMock = vi.fn(async () => {
-      return new Response('<!DOCTYPE html><html><head></head><body><div class="host-renderer"></div></body></html>', {
-        status: 200,
-      });
-    });
-
-    Object.defineProperty(window, 'chips', {
-      configurable: true,
-      writable: true,
-      value: {
-        plugin: {
-          getCardPlugin,
-          resolveFileUrl,
-        },
-      },
-    });
-    Object.defineProperty(globalThis, 'fetch', {
-      configurable: true,
-      writable: true,
-      value: fetchMock,
-    });
-
+  it('renders parsed card via SDK fetcher and render manager', async () => {
     const service = new CardService();
     await service.renderParsedCard(createParsedCardData('RichTextCard'), document.createElement('div'));
 
-    expect(getCardPlugin).toHaveBeenCalledWith('RichTextCard');
-    expect(resolveFileUrl).toHaveBeenCalledWith(
-      'chips-official.rich-text-card',
-      'dist/renderer/index.html',
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      'chips://plugin/chips-official.rich-text-card/dist/renderer/index.html',
-    );
-    expect(registerRendererMock).toHaveBeenCalledTimes(1);
-
-    const [, rendererCode] = registerRendererMock.mock.calls[0] as [string, { html: string; css: string }];
-    expect(rendererCode.css).toBe('');
-    expect(rendererCode.html).toContain('host-renderer');
-    expect(rendererCode.html).toContain(
-      '<base href="chips://plugin/chips-official.rich-text-card/dist/renderer/">',
-    );
+    expect(fetchRenderersMock).toHaveBeenCalledWith(['RichTextCard']);
+    expect(renderMock).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps SDK fallback path when Host plugin bridge is unavailable', async () => {
+  it('does not pre-register host renderer copies in viewer layer', async () => {
     const service = new CardService();
     await service.renderParsedCard(createParsedCardData('RichTextCard'), document.createElement('div'));
 
     expect(registerRendererMock).not.toHaveBeenCalled();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-    expect(fetchRenderersMock).toHaveBeenCalledWith(['RichTextCard']);
   });
 });
