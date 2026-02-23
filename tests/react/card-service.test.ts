@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ParsedCardData } from '@chips/sdk';
 
+const rendererFetcherCtorMock = vi.fn();
 const fetchRenderersMock = vi.fn(async () => new Map());
 const registerRendererMock = vi.fn();
 const renderMock = vi.fn(() => ({
@@ -21,6 +22,10 @@ vi.mock('@chips/sdk', () => {
   }
 
   class RendererFetcher {
+    public constructor(options?: Record<string, unknown>) {
+      rendererFetcherCtorMock(options ?? {});
+    }
+
     public fetchRenderers = fetchRenderersMock;
     public registerRenderer = registerRendererMock;
     public clearCache = vi.fn();
@@ -56,6 +61,7 @@ function createParsedCardData(cardType = 'RichTextCard'): ParsedCardData {
 
 describe('CardService', () => {
   beforeEach(() => {
+    rendererFetcherCtorMock.mockReset();
     fetchRenderersMock.mockReset().mockResolvedValue(new Map());
     registerRendererMock.mockReset();
     renderMock.mockReset().mockReturnValue({
@@ -64,33 +70,29 @@ describe('CardService', () => {
       mountedCards: [],
       destroy: vi.fn(),
     });
+  });
 
-    Object.defineProperty(window, 'chips', {
-      configurable: true,
-      writable: true,
-      value: undefined,
-    });
+  it('creates RendererFetcher with unified plugin-chain options', () => {
+    new CardService();
 
-    Object.defineProperty(globalThis, 'fetch', {
-      configurable: true,
-      writable: true,
-      value: vi.fn(),
+    expect(rendererFetcherCtorMock).toHaveBeenCalledWith({
+      enableCache: true,
+      allowBuiltinRendererFallback: false,
     });
   });
 
-  it('delegates renderer loading to sdk renderer fetcher', async () => {
+  it('renders parsed card via SDK fetcher and render manager', async () => {
     const service = new CardService();
     await service.renderParsedCard(createParsedCardData('RichTextCard'), document.createElement('div'));
 
     expect(fetchRenderersMock).toHaveBeenCalledWith(['RichTextCard']);
-    expect(registerRendererMock).not.toHaveBeenCalled();
+    expect(renderMock).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps sdk fallback path when host bridge is unavailable', async () => {
+  it('does not pre-register host renderer copies in viewer layer', async () => {
     const service = new CardService();
     await service.renderParsedCard(createParsedCardData('RichTextCard'), document.createElement('div'));
 
     expect(registerRendererMock).not.toHaveBeenCalled();
-    expect(fetchRenderersMock).toHaveBeenCalledWith(['RichTextCard']);
   });
 });
