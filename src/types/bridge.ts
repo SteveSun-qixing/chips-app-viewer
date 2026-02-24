@@ -1,3 +1,10 @@
+import type {
+  BridgePluginAPI,
+  BridgePluginInfo,
+  BridgePluginSelfInfo,
+  ChipsBridgeAPI as SDKChipsBridgeAPI,
+} from '@chips/sdk';
+
 export interface ChipsDialogFileFilter {
   name: string;
   extensions: string[];
@@ -16,22 +23,8 @@ export interface ChipsPluginListFilter {
   capability?: string;
 }
 
-export interface ChipsPluginInfo {
-  id: string;
-  name: string;
-  version: string;
-  type: 'app' | 'card' | 'layout' | 'module' | 'theme';
-  publisher: string;
-  installPath: string;
-  enabled: boolean;
-}
-
-export interface ChipsPluginSelfInfo {
-  id: string;
-  version: string;
-  type: 'app' | 'card' | 'layout' | 'module' | 'theme';
-  installPath: string;
-}
+export type ChipsPluginInfo = BridgePluginInfo;
+export type ChipsPluginSelfInfo = BridgePluginSelfInfo;
 
 export interface ChipsCardPluginEntry {
   pluginId: string;
@@ -46,32 +39,16 @@ export interface ChipsLayoutPluginEntry {
 }
 
 export interface ChipsWindowBridge {
-  setTitle(title: string): Promise<void>;
-  setFullScreen(flag: boolean): Promise<void>;
-  isFullScreen(): Promise<boolean>;
+  openPlugin(pluginId: string, params?: Record<string, unknown>): Promise<void>;
 }
 
 export interface ChipsDialogBridge {
-  showOpenDialog(options: ChipsOpenDialogOptions): Promise<string[] | null>;
+  showOpenDialog(options?: ChipsOpenDialogOptions): Promise<string[] | null>;
 }
 
-export interface ChipsPluginBridge {
-  getSelf(): Promise<ChipsPluginSelfInfo>;
-  list(filter?: ChipsPluginListFilter): Promise<ChipsPluginInfo[]>;
-  get?(pluginId: string): Promise<ChipsPluginInfo | null>;
-  getCardPlugin?(cardType: string): Promise<ChipsCardPluginEntry | null>;
-  getLayoutPlugin?(layoutType: string): Promise<ChipsLayoutPluginEntry | null>;
-  resolveFileUrl?(pluginId: string, relativePath: string): Promise<string>;
-}
+export type ChipsPluginBridge = BridgePluginAPI;
 
-export interface ChipsBridgeAPI {
-  invoke<TResponse = unknown>(namespace: string, action: string, params?: unknown): Promise<TResponse>;
-  window: ChipsWindowBridge;
-  dialog: ChipsDialogBridge;
-  plugin: ChipsPluginBridge;
-  on?(eventName: string, handler: (payload: unknown) => void): (() => void) | void;
-  once?(eventName: string, handler: (payload: unknown) => void): (() => void) | void;
-}
+export type ChipsBridgeAPI = SDKChipsBridgeAPI;
 
 export interface FileReadResult {
   content: string;

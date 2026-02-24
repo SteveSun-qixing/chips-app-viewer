@@ -8,6 +8,10 @@ import {
   type ParsedCardData,
   type RendererCode,
 } from '@chips/sdk';
+import {
+  CardRuntimeProtocolHost,
+  type CardRuntimeProtocolSessionInput,
+} from '@/services/card-runtime-protocol-host';
 import type { ChipsCardPluginEntry, ChipsPluginBridge } from '@/types/bridge';
 
 export interface CardRenderOptions {
@@ -136,9 +140,13 @@ export class CardService implements ViewerCardService {
 
   private readonly fetcher: RendererFetcher;
 
+  private readonly runtimeProtocolHost: CardRuntimeProtocolHost;
+
   private readonly hostRendererTasks = new Map<string, Promise<void>>();
 
   private readonly hostRegisteredCardTypes = new Set<string>();
+
+  private readonly hostCardPlugins = new Map<string, ChipsCardPluginEntry>();
 
   private currentMount: CardMountResult | null = null;
 
@@ -146,6 +154,7 @@ export class CardService implements ViewerCardService {
     this.parser = new CardParser({ keepRawFiles: true });
     this.resourceResolver = new ResourceResolver();
     this.fetcher = new RendererFetcher({ enableCache: true });
+    this.runtimeProtocolHost = new CardRuntimeProtocolHost();
   }
 
   public async parseCardBytes(data: Uint8Array): Promise<ParsedCardData> {
@@ -187,6 +196,7 @@ export class CardService implements ViewerCardService {
 
     if (mountResult.success) {
       this.currentMount = mountResult;
+      this.attachRuntimeProtocolSessions(resolvedCardData, mountResult);
     }
 
     return mountResult;
@@ -197,6 +207,8 @@ export class CardService implements ViewerCardService {
   }
 
   public destroyCurrentCard(): void {
+    this.runtimeProtocolHost.detachAll();
+
     if (this.currentMount?.destroy) {
       this.currentMount.destroy();
       this.currentMount = null;
@@ -207,9 +219,11 @@ export class CardService implements ViewerCardService {
 
   public destroy(): void {
     this.destroyCurrentCard();
+    this.runtimeProtocolHost.destroy();
     this.fetcher.clearCache();
     this.hostRendererTasks.clear();
     this.hostRegisteredCardTypes.clear();
+    this.hostCardPlugins.clear();
   }
 
   private async registerHostRenderers(cardTypes: string[]): Promise<void> {
@@ -254,6 +268,7 @@ export class CardService implements ViewerCardService {
     if (!pluginEntry) {
       return;
     }
+    this.hostCardPlugins.set(cardType, pluginEntry);
 
     const rendererUrl = await resolveRendererUrl(pluginBridge, pluginEntry);
     if (!rendererUrl) {
@@ -270,6 +285,40 @@ export class CardService implements ViewerCardService {
       css: '',
     });
     this.hostRegisteredCardTypes.add(cardType);
+  }
+
+  private attachRuntimeProtocolSessions(cardData: ParsedCardData, mountResult: CardMountResult): void {
+    const mountedCards = mountResult.mountedCards ?? [];
+    if (mountedCards.length === 0) {
+      this.runtimeProtocolHost.detachAll();
+      return;
+    }
+
+    const baseCardMap = new Map(cardData.baseCards.map((baseCard) => [baseCard.id, baseCard]));
+    const sessions: CardRuntimeProtocolSessionInput[] = [];
+
+    for (const mountedCard of mountedCards) {
+      if (!mountedCard.iframe) {
+        continue;
+      }
+
+      const baseCard = baseCardMap.get(mountedCard.id);
+      if (!baseCard) {
+        continue;
+      }
+
+      const pluginEntry = this.hostCardPlugins.get(baseCard.type);
+      sessions.push({
+        iframe: mountedCard.iframe,
+        cardId: cardData.metadata?.id ?? '',
+        baseCardId: baseCard.id,
+        baseCardType: baseCard.type,
+        config: baseCard.config,
+        pluginId: pluginEntry?.pluginId ?? `chips-runtime.${baseCard.type}`,
+      });
+    }
+
+    this.runtimeProtocolHost.attachSessions(sessions);
   }
 }
 
