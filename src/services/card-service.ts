@@ -65,7 +65,7 @@ export class CardService implements ViewerCardService {
     this.destroyCurrentCard();
     this.resourceResolver.cleanup();
 
-    const resolved = this.resourceResolver.resolve(cardData);
+    const resolved = await this.resourceResolver.resolve(cardData);
     const resolvedCardData = resolved.cardData;
     const cardTypes = resolvedCardData.baseCards.map((baseCard) => baseCard.type);
 
