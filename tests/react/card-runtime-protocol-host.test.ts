@@ -101,7 +101,9 @@ describe('CardRuntimeProtocolHost', () => {
     expect(targetOrigin).toBe('*');
 
     const payload = message.payload as Record<string, unknown>;
-    expect(payload.pluginId).toBe('chips-official.image-card');
+    const bridge = payload.bridge as Record<string, unknown>;
+    expect(bridge.pluginId).toBe('chips-official.image-card');
+    expect(typeof bridge.sessionNonce).toBe('string');
     expect(payload.pluginVersion).toBe('2.1.0');
     expect(payload.locale).toBe('en-US');
     expect(payload.mode).toBe('renderer');

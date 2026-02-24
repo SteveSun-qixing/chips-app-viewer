@@ -1,41 +1,15 @@
-interface CardRuntimeMessage<TPayload = unknown> {
-  protocol: 'chips-card-runtime';
-  version: '1.0.0';
-  messageId: string;
-  type: string;
-  timestamp: string;
-  payload: TPayload;
-}
-
-interface CardRuntimeReadyPayload {
-  mode?: 'renderer' | 'editor';
-  protocolVersion?: string;
-}
-
-interface CardRuntimeBridgeRequestPayload {
-  requestId: string;
-  namespace: string;
-  action: string;
-  params?: unknown;
-}
-
-interface CardRuntimeResourceRequestPayload {
-  requestId: string;
-  resourceId: string;
-  type?: 'image' | 'video' | 'audio' | 'file' | 'other';
-}
-
-interface CardRuntimeResizePayload {
-  width?: number;
-  height?: number;
-  natural?: boolean;
-}
-
-interface CardRuntimeBridgeErrorPayload {
-  code: string;
-  message: string;
-  details?: unknown;
-}
+import {
+  createCardRuntimeMessage,
+  createCardRuntimeNonce,
+  isCardRuntimeMessage,
+  toCardRuntimeTargetOrigin,
+  type CardRuntimeBridgeError,
+  type CardRuntimeBridgeRequestPayload,
+  type CardRuntimeInitPayload,
+  type CardRuntimeReadyPayload,
+  type CardRuntimeResizePayload,
+  type CardRuntimeResourceRequestPayload,
+} from '@chips/sdk/card-runtime';
 
 interface CardRuntimeResourceFetchResponse {
   data: string;
@@ -67,10 +41,8 @@ interface CardRuntimeProtocolSession extends CardRuntimeProtocolSessionInput {
   resourceMap: Record<string, string>;
   origin: string | null;
   initialized: boolean;
+  sessionNonce: string;
 }
-
-const CARD_RUNTIME_PROTOCOL = 'chips-card-runtime';
-const CARD_RUNTIME_VERSION = '1.0.0';
 const DEFAULT_PLUGIN_VERSION = '1.0.0';
 const DEFAULT_HOST_VERSION = '1.0.0';
 const DEFAULT_THEME_ID = 'chips-official.default-theme';
@@ -108,7 +80,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(start, end) as ArrayBuffer;
 }
 
-function toBridgeError(error: unknown): CardRuntimeBridgeErrorPayload {
+function toBridgeError(error: unknown): CardRuntimeBridgeError {
   if (error instanceof Error) {
     return {
       code: 'BRIDGE_INVOKE_FAILED',
@@ -130,21 +102,6 @@ function toBridgeError(error: unknown): CardRuntimeBridgeErrorPayload {
   };
 }
 
-function isRuntimeMessage(value: unknown): value is CardRuntimeMessage {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  return (
-    value.protocol === CARD_RUNTIME_PROTOCOL &&
-    value.version === CARD_RUNTIME_VERSION &&
-    typeof value.messageId === 'string' &&
-    typeof value.type === 'string' &&
-    typeof value.timestamp === 'string' &&
-    'payload' in value
-  );
-}
-
 function parseBridgeRequestPayload(value: unknown): CardRuntimeBridgeRequestPayload | null {
   if (!isRecord(value)) {
     return null;
@@ -162,7 +119,7 @@ function parseBridgeRequestPayload(value: unknown): CardRuntimeBridgeRequestPayl
     requestId: value.requestId,
     namespace: value.namespace,
     action: value.action,
-    params: value.params,
+    params: isRecord(value.params) ? value.params : undefined,
   };
 }
 
@@ -188,33 +145,6 @@ function parseResourceRequestPayload(value: unknown): CardRuntimeResourceRequest
         ? normalizedType
         : undefined,
   };
-}
-
-function generateRuntimeMessageId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function createRuntimeMessage<TPayload>(type: string, payload: TPayload): CardRuntimeMessage<TPayload> {
-  return {
-    protocol: CARD_RUNTIME_PROTOCOL,
-    version: CARD_RUNTIME_VERSION,
-    messageId: generateRuntimeMessageId(),
-    type,
-    timestamp: new Date().toISOString(),
-    payload,
-  };
-}
-
-function toTargetOrigin(origin: string | null): string {
-  if (!origin || origin === 'null') {
-    return '*';
-  }
-
-  return origin;
 }
 
 function collectResourceMap(config: Record<string, unknown>): Record<string, string> {
@@ -303,6 +233,7 @@ export class CardRuntimeProtocolHost {
         resourceMap: collectResourceMap(input.config),
         origin: null,
         initialized: false,
+        sessionNonce: createCardRuntimeNonce(),
       });
     }
   }
@@ -327,7 +258,7 @@ export class CardRuntimeProtocolHost {
   }
 
   private handleMessage(event: MessageEvent): void {
-    if (!isRuntimeMessage(event.data)) {
+    if (!isCardRuntimeMessage(event.data)) {
       return;
     }
 
@@ -380,22 +311,43 @@ export class CardRuntimeProtocolHost {
 
     session.initialized = true;
 
-    this.postMessage(
-      session,
-      'init',
-      {
-        config: session.config,
-        themeId: session.themeId ?? DEFAULT_THEME_ID,
-        themeVariables: {},
-        locale: this.localeProvider(),
-        resourceMap: session.resourceMap,
+    const locale = this.localeProvider();
+    const initPayload: CardRuntimeInitPayload = {
+      config: session.config,
+      bridge: {
         pluginId: session.pluginId,
-        pluginVersion: session.pluginVersion ?? DEFAULT_PLUGIN_VERSION,
-        mode: 'renderer' as const,
-        readonly: true,
-        hostVersion: DEFAULT_HOST_VERSION,
+        sessionNonce: session.sessionNonce,
+        ...(session.origin && session.origin !== 'null' ? { trustedOrigin: session.origin } : {}),
       },
-    );
+      theme: {
+        css: '',
+        tokens: {},
+      },
+      resources: {
+        cardId: session.cardId,
+        baseCardId: session.baseCardId,
+        baseCardType: session.baseCardType,
+      },
+      locale,
+      vocabularyVersion: 'runtime-default',
+      vocabulary: {},
+      i18n: {
+        locale,
+        version: 'runtime-default',
+        payload: {
+          mode: 'full',
+          vocabulary: {},
+        },
+      },
+      pluginVersion: session.pluginVersion ?? DEFAULT_PLUGIN_VERSION,
+      hostVersion: DEFAULT_HOST_VERSION,
+      themeId: session.themeId ?? DEFAULT_THEME_ID,
+      resourceMap: session.resourceMap,
+      mode: 'renderer',
+      readonly: true,
+    };
+
+    this.postMessage(session, 'init', initPayload);
   }
 
   private async handleBridgeRequest(
@@ -561,12 +513,12 @@ export class CardRuntimeProtocolHost {
 
   private postMessage<TPayload>(
     session: CardRuntimeProtocolSession,
-    type: string,
+    type: Parameters<typeof createCardRuntimeMessage>[0],
     payload: TPayload,
   ): void {
     session.sourceWindow.postMessage(
-      createRuntimeMessage(type, payload),
-      toTargetOrigin(session.origin),
+      createCardRuntimeMessage(type, payload),
+      toCardRuntimeTargetOrigin(session.origin),
     );
   }
 }
