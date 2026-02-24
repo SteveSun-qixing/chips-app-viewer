@@ -35,7 +35,6 @@ function createBridgeMock(): ChipsBridgeAPI {
       list: vi.fn(),
       get: vi.fn(),
       getCardPlugin: vi.fn(),
-      setDefaultCardPlugin: vi.fn(),
       getLayoutPlugin: vi.fn(),
       resolveFileUrl: vi.fn(),
     },
