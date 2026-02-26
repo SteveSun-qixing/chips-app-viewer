@@ -10,6 +10,7 @@ import {
   type CardRuntimeResizePayload,
   type CardRuntimeResourceRequestPayload,
 } from '@chips/sdk/card-runtime';
+import { RuntimeClient } from '@chips/sdk';
 
 interface CardRuntimeResourceFetchResponse {
   data: string;
@@ -47,6 +48,15 @@ const DEFAULT_PLUGIN_VERSION = '1.0.0';
 const DEFAULT_HOST_VERSION = '1.0.0';
 const DEFAULT_THEME_ID = 'chips-official.default-theme';
 const URL_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
+let fallbackRuntimeClient: RuntimeClient | null = null;
+
+function getFallbackRuntimeClient(): RuntimeClient {
+  if (!fallbackRuntimeClient) {
+    fallbackRuntimeClient = new RuntimeClient();
+  }
+
+  return fallbackRuntimeClient;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -192,13 +202,8 @@ export class CardRuntimeProtocolHost {
   public constructor(options?: CardRuntimeProtocolHostOptions) {
     this.invokeBridge =
       options?.invokeBridge ??
-      (async (namespace: string, action: string, params?: unknown): Promise<unknown> => {
-        if (typeof window === 'undefined' || !window.chips || typeof window.chips.invoke !== 'function') {
-          throw { code: 'BRIDGE_UNAVAILABLE', message: 'window.chips.invoke is unavailable' };
-        }
-
-        return window.chips.invoke(namespace, action, params);
-      });
+      (async (namespace: string, action: string, params?: unknown): Promise<unknown> =>
+        getFallbackRuntimeClient().invoke(namespace, action, params));
 
     this.localeProvider =
       options?.localeProvider ??

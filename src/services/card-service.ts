@@ -3,6 +3,7 @@ import {
   CardRenderManager,
   RendererFetcher,
   ResourceResolver,
+  type ChipsCardPluginEntry,
   type CardMountResult,
   type IsolationMode,
   type ParsedCardData,
@@ -12,7 +13,7 @@ import {
   CardRuntimeProtocolHost,
   type CardRuntimeProtocolSessionInput,
 } from '@/services/card-runtime-protocol-host';
-import type { ChipsCardPluginEntry, ChipsPluginBridge } from '@/types/bridge';
+import { getViewerRuntimeGateway, type ViewerRuntimeGateway } from '@/services/viewer-runtime-gateway';
 
 export interface CardRenderOptions {
   isolationMode?: IsolationMode;
@@ -33,14 +34,6 @@ export interface ViewerCardService {
 
 const URL_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
 
-function resolvePluginBridge(): ChipsPluginBridge | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  return window.chips?.plugin ?? null;
-}
-
 function isAbsoluteUrl(value: string): boolean {
   return URL_SCHEME_PATTERN.test(value);
 }
@@ -60,7 +53,7 @@ function toFileUrl(filePath: string): string | null {
 }
 
 async function resolveRendererUrl(
-  pluginBridge: ChipsPluginBridge,
+  runtimeGateway: Pick<ViewerRuntimeGateway, 'resolvePluginFileUrl'>,
   pluginEntry: ChipsCardPluginEntry,
 ): Promise<string | null> {
   const rendererPath = pluginEntry.rendererPath?.trim();
@@ -72,15 +65,12 @@ async function resolveRendererUrl(
     return rendererPath;
   }
 
-  if (pluginBridge.resolveFileUrl) {
-    try {
-      return await pluginBridge.resolveFileUrl(pluginEntry.pluginId, rendererPath);
-    } catch {
-      return null;
-    }
+  try {
+    return await runtimeGateway.resolvePluginFileUrl(pluginEntry.pluginId, rendererPath);
+  } catch {
+    const fallbackFileUrl = toFileUrl(rendererPath);
+    return fallbackFileUrl;
   }
-
-  return toFileUrl(rendererPath);
 }
 
 async function fetchRendererHtml(rendererUrl: string): Promise<string | null> {
@@ -134,6 +124,11 @@ function injectBaseHref(html: string, rendererUrl: string): string {
 }
 
 export class CardService implements ViewerCardService {
+  private readonly runtimeGateway: Pick<
+    ViewerRuntimeGateway,
+    'getCardPlugin' | 'resolvePluginFileUrl' | 'invoke'
+  >;
+
   private readonly parser: CardParser;
 
   private readonly resourceResolver: ResourceResolver;
@@ -150,11 +145,17 @@ export class CardService implements ViewerCardService {
 
   private currentMount: CardMountResult | null = null;
 
-  public constructor() {
+  public constructor(
+    runtimeGateway: Pick<ViewerRuntimeGateway, 'getCardPlugin' | 'resolvePluginFileUrl' | 'invoke'> = getViewerRuntimeGateway(),
+  ) {
+    this.runtimeGateway = runtimeGateway;
     this.parser = new CardParser({ keepRawFiles: true });
     this.resourceResolver = new ResourceResolver();
     this.fetcher = new RendererFetcher({ enableCache: true });
-    this.runtimeProtocolHost = new CardRuntimeProtocolHost();
+    this.runtimeProtocolHost = new CardRuntimeProtocolHost({
+      invokeBridge: (namespace: string, action: string, params?: unknown) =>
+        this.runtimeGateway.invoke(namespace, action, params),
+    });
   }
 
   public async parseCardBytes(data: Uint8Array): Promise<ParsedCardData> {
@@ -178,7 +179,7 @@ export class CardService implements ViewerCardService {
     this.destroyCurrentCard();
     this.resourceResolver.cleanup();
 
-    const resolved = this.resourceResolver.resolve(cardData);
+    const resolved = await this.resourceResolver.resolve(cardData);
     const resolvedCardData = resolved.cardData;
     const cardTypes = resolvedCardData.baseCards.map((baseCard) => baseCard.type);
 
@@ -253,14 +254,9 @@ export class CardService implements ViewerCardService {
   }
 
   private async loadHostRenderer(cardType: string): Promise<void> {
-    const pluginBridge = resolvePluginBridge();
-    if (!pluginBridge?.getCardPlugin) {
-      return;
-    }
-
     let pluginEntry: ChipsCardPluginEntry | null;
     try {
-      pluginEntry = await pluginBridge.getCardPlugin(cardType);
+      pluginEntry = await this.runtimeGateway.getCardPlugin(cardType);
     } catch {
       return;
     }
@@ -270,7 +266,7 @@ export class CardService implements ViewerCardService {
     }
     this.hostCardPlugins.set(cardType, pluginEntry);
 
-    const rendererUrl = await resolveRendererUrl(pluginBridge, pluginEntry);
+    const rendererUrl = await resolveRendererUrl(this.runtimeGateway, pluginEntry);
     if (!rendererUrl) {
       return;
     }

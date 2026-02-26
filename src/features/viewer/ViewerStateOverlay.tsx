@@ -1,4 +1,4 @@
-import { Button } from '@chips/component-library';
+import { ChipsButton } from '@chips/component-library';
 
 import type { ViewerMode } from '@/types/viewer';
 
@@ -39,8 +39,8 @@ export function ViewerStateOverlay({
           <h2>无法打开卡片</h2>
           <p>{errorMessage ?? 'Unknown error'}</p>
           <div className="viewer-overlay__actions">
-            <Button onClick={onCloseCard}>关闭</Button>
-            <Button onClick={onOpenFile}>重新打开</Button>
+            <ChipsButton onClick={onCloseCard}>关闭</ChipsButton>
+            <ChipsButton onClick={onOpenFile}>重新打开</ChipsButton>
           </div>
         </div>
       </div>
@@ -54,8 +54,8 @@ export function ViewerStateOverlay({
           <h2>.box 暂不支持</h2>
           <p>{unsupportedMessage ?? '当前阶段不支持 .box 查看。'}</p>
           <div className="viewer-overlay__actions">
-            <Button onClick={onCloseCard}>关闭</Button>
-            <Button onClick={onOpenFile}>打开 .card</Button>
+            <ChipsButton onClick={onCloseCard}>关闭</ChipsButton>
+            <ChipsButton onClick={onOpenFile}>打开 .card</ChipsButton>
           </div>
         </div>
       </div>
@@ -67,7 +67,7 @@ export function ViewerStateOverlay({
       <div className="viewer-overlay__panel viewer-overlay__panel--empty">
         <h2>打开卡片开始查看</h2>
         <p>支持通过对话框、拖拽或启动参数加载 `.card` 文件。</p>
-        <Button onClick={onOpenFile}>打开文件</Button>
+        <ChipsButton onClick={onOpenFile}>打开文件</ChipsButton>
       </div>
     </div>
   );
