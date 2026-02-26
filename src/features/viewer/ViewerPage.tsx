@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type DragEvent, type RefObject } from 'react';
 
-import { createViewerBridgeClient, type ViewerBridgeClient } from '@/services/bridge-client';
 import { getCardService, type ViewerCardService } from '@/services/card-service';
+import { getViewerRuntimeGateway, type ViewerRuntimeGateway } from '@/services/viewer-runtime-gateway';
 import { createInitialViewerState, viewerReducer } from '@/stores/viewer-store';
 import { extractLaunchFilePath } from '@/utils/plugin-init';
 import { detectViewerFileKind, getFileNameFromPath, getNativeDroppedFilePath } from '@/utils/file-routing';
@@ -11,7 +11,7 @@ const DEFAULT_WINDOW_TITLE = 'Chips Viewer';
 const UNSUPPORTED_BOX_MESSAGE = '当前阶段不支持 .box 查看，请改为打开 .card 文件。';
 
 interface ViewerPageProps {
-  bridgeClient?: ViewerBridgeClient;
+  runtimeGateway?: ViewerRuntimeGateway;
   cardService?: ViewerCardService;
 }
 
@@ -69,8 +69,8 @@ declare global {
   }
 }
 
-export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
-  const bridge = useMemo(() => bridgeClient ?? createViewerBridgeClient(), [bridgeClient]);
+export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
+  const runtime = useMemo(() => runtimeGateway ?? getViewerRuntimeGateway(), [runtimeGateway]);
   const service = useMemo(() => cardService ?? getCardService(), [cardService]);
 
   const [viewerState, dispatch] = useReducer(viewerReducer, undefined, createInitialViewerState);
@@ -142,12 +142,12 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
     async (path: string | null) => {
       const nextTitle = path ? `${getFileNameFromPath(path)} - ${DEFAULT_WINDOW_TITLE}` : DEFAULT_WINDOW_TITLE;
       try {
-        await bridge.setWindowTitle(nextTitle);
+        await runtime.setWindowTitle(nextTitle);
       } catch (error) {
         console.warn('[Viewer] Failed to set window title:', resolveErrorMessage(error));
       }
     },
-    [bridge],
+    [runtime],
   );
 
   const closeCard = useCallback(() => {
@@ -226,7 +226,7 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
       await syncWindowTitle(normalizedPath);
 
       try {
-        const bytes = await bridge.readFileAsBytes(normalizedPath);
+        const bytes = await runtime.readFileAsBytes(normalizedPath);
         if (ticket !== openTicketRef.current) {
           return;
         }
@@ -243,12 +243,12 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
         });
       }
     },
-    [bridge, openCardFromBytes, service, syncWindowTitle],
+    [openCardFromBytes, runtime, service, syncWindowTitle],
   );
 
   const openByDialog = useCallback(async (): Promise<void> => {
     try {
-      const selectedPath = await bridge.showOpenFileDialog();
+      const selectedPath = await runtime.showOpenFileDialog();
       if (!selectedPath) {
         return;
       }
@@ -260,7 +260,7 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
         message: resolveErrorMessage(error),
       });
     }
-  }, [bridge, openByPath]);
+  }, [openByPath, runtime]);
 
   const openDroppedFile = useCallback(
     async (file: File): Promise<void> => {
@@ -350,7 +350,7 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
   );
 
   useEffect(() => {
-    const removePluginInit = bridge.onPluginInit((payload) => {
+    const removePluginInit = runtime.onPluginInit((payload) => {
       const launchPath = extractLaunchFilePath(payload);
       if (!launchPath) {
         return;
@@ -359,12 +359,22 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
       void openByPath(launchPath);
     });
 
-    void bridge.warmupPluginContext();
+    void runtime.warmupPluginContext();
 
     return () => {
       removePluginInit();
     };
-  }, [bridge, openByPath]);
+  }, [openByPath, runtime]);
+
+  useEffect(() => {
+    const removeThemeChanged = runtime.onThemeChanged(() => undefined);
+    const removeLanguageChanged = runtime.onLanguageChanged(() => undefined);
+
+    return () => {
+      removeThemeChanged();
+      removeLanguageChanged();
+    };
+  }, [runtime]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -396,7 +406,7 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
 
       if (event.key === 'F11') {
         event.preventDefault();
-        void bridge.toggleFullScreen();
+        void runtime.toggleFullScreen();
       }
     };
 
@@ -404,7 +414,7 @@ export function ViewerPage({ bridgeClient, cardService }: ViewerPageProps) {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [bridge, openByDialog]);
+  }, [openByDialog, runtime]);
 
   useEffect(() => {
     const handleBridgeMessage = (event: MessageEvent) => {

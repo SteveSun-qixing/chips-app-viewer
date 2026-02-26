@@ -10,7 +10,9 @@ const renderMock = vi.fn(() => ({
   destroy: vi.fn(),
 }));
 
-vi.mock('@chips/sdk', () => {
+vi.mock('@chips/sdk', async () => {
+  const actual = await vi.importActual<typeof import('@chips/sdk')>('@chips/sdk');
+
   class CardParser {
     public parse = vi.fn();
   }
@@ -31,6 +33,7 @@ vi.mock('@chips/sdk', () => {
   }
 
   return {
+    ...actual,
     CardParser,
     CardRenderManager,
     RendererFetcher,

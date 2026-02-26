@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createViewerBridgeClient, invokeBridge } from '@/services/bridge-client';
+import { createViewerRuntimeGateway } from '@/services/viewer-runtime-gateway';
 import type { ChipsBridgeAPI } from '@/types/bridge';
 
 function createBridgeMock(): ChipsBridgeAPI {
@@ -35,6 +35,7 @@ function createBridgeMock(): ChipsBridgeAPI {
       list: vi.fn(),
       get: vi.fn(),
       getCardPlugin: vi.fn(),
+      getCardRuntimeContext: vi.fn(),
       getLayoutPlugin: vi.fn(),
       resolveFileUrl: vi.fn(),
     },
@@ -56,7 +57,7 @@ function createBridgeMock(): ChipsBridgeAPI {
   };
 }
 
-describe('bridge-client', () => {
+describe('viewer runtime gateway', () => {
   beforeEach(() => {
     Object.defineProperty(window, 'chips', {
       configurable: true,
@@ -65,25 +66,27 @@ describe('bridge-client', () => {
     });
   });
 
-  it('invokes bridge namespace/action', async () => {
-    const chips = window.chips;
+  it('invokes bridge namespace/action via runtime client', async () => {
+    const chips = window.chips!;
     vi.mocked(chips.invoke).mockResolvedValue({ ok: true });
 
-    const response = await invokeBridge<{ ok: boolean }>('file', 'read', { path: '/tmp/a.card' });
+    const gateway = createViewerRuntimeGateway();
+    const response = await gateway.invoke<{ ok: boolean }>('file', 'read', { path: '/tmp/a.card' });
+
     expect(response.ok).toBe(true);
     expect(chips.invoke).toHaveBeenCalledWith('file', 'read', { path: '/tmp/a.card' });
   });
 
-  it('reads file content as bytes via base64 decode', async () => {
-    const chips = window.chips;
+  it('reads file content as bytes via file.read canonical action', async () => {
+    const chips = window.chips!;
     vi.mocked(chips.invoke).mockResolvedValue({
       content: 'AQID',
       encoding: 'base64',
       size: 3,
     });
 
-    const client = createViewerBridgeClient();
-    const bytes = await client.readFileAsBytes('/tmp/demo.card');
+    const gateway = createViewerRuntimeGateway();
+    const bytes = await gateway.readFileAsBytes('/tmp/demo.card');
 
     expect([...bytes]).toEqual([1, 2, 3]);
     expect(chips.invoke).toHaveBeenCalledWith('file', 'read', {
@@ -93,23 +96,38 @@ describe('bridge-client', () => {
     });
   });
 
-  it('toggles fullscreen based on current state', async () => {
-    const chips = window.chips;
+  it('routes dialog and window calls through runtime transport adapters', async () => {
+    const chips = window.chips!;
+    vi.mocked(chips.dialog.showOpenDialog).mockResolvedValue(['/tmp/opened.card']);
     vi.mocked(chips.window.isFullScreen).mockResolvedValue(false);
 
-    const client = createViewerBridgeClient();
-    await client.toggleFullScreen();
+    const gateway = createViewerRuntimeGateway();
+    const selected = await gateway.showOpenFileDialog();
+    await gateway.setWindowTitle('Demo Card - Chips Viewer');
+    await gateway.toggleFullScreen();
 
+    expect(selected).toBe('/tmp/opened.card');
+    expect(chips.dialog.showOpenDialog).toHaveBeenCalledTimes(1);
+    expect(chips.window.setTitle).toHaveBeenCalledWith('Demo Card - Chips Viewer');
     expect(chips.window.setFullScreen).toHaveBeenCalledWith(true);
   });
 
-  it('returns first selected path from open dialog', async () => {
-    const chips = window.chips;
-    vi.mocked(chips.dialog.showOpenDialog).mockResolvedValue(['/tmp/opened.card']);
+  it('subscribes theme/language events with dot semantic names', () => {
+    const chips = window.chips!;
+    const themeHandler = vi.fn();
+    const languageHandler = vi.fn();
 
-    const client = createViewerBridgeClient();
-    const selected = await client.showOpenFileDialog();
+    const gateway = createViewerRuntimeGateway();
+    const removeTheme = gateway.onThemeChanged(themeHandler);
+    const removeLanguage = gateway.onLanguageChanged(languageHandler);
 
-    expect(selected).toBe('/tmp/opened.card');
+    const [themeEvent] = vi.mocked(chips.on).mock.calls[0] ?? [];
+    const [languageEvent] = vi.mocked(chips.on).mock.calls[1] ?? [];
+
+    expect(themeEvent).toBe('theme.changed');
+    expect(languageEvent).toBe('language.changed');
+
+    removeTheme();
+    removeLanguage();
   });
 });

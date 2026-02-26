@@ -3,17 +3,22 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ParsedCardData } from '@chips/sdk';
 
 import { ViewerPage } from '@/features/viewer/ViewerPage';
-import type { ViewerBridgeClient } from '@/services/bridge-client';
 import type { ViewerCardService } from '@/services/card-service';
+import type { ViewerRuntimeGateway } from '@/services/viewer-runtime-gateway';
 
-function createBridgeMock(overrides?: Partial<ViewerBridgeClient>): ViewerBridgeClient {
+function createRuntimeGatewayMock(overrides?: Partial<ViewerRuntimeGateway>): ViewerRuntimeGateway {
   return {
+    invoke: vi.fn(async () => ({} as unknown)) as ViewerRuntimeGateway['invoke'],
     showOpenFileDialog: vi.fn(async () => null),
     readFileAsBytes: vi.fn(async () => new Uint8Array([1, 2, 3])),
     setWindowTitle: vi.fn(async () => undefined),
     toggleFullScreen: vi.fn(async () => undefined),
     onPluginInit: vi.fn(() => () => undefined),
+    onThemeChanged: vi.fn(() => () => undefined),
+    onLanguageChanged: vi.fn(() => () => undefined),
     warmupPluginContext: vi.fn(async () => undefined),
+    getCardPlugin: vi.fn(async () => null),
+    resolvePluginFileUrl: vi.fn(async () => ''),
     ...overrides,
   };
 }
@@ -39,21 +44,21 @@ function createCardServiceMock(overrides?: Partial<ViewerCardService>): ViewerCa
 
 describe('ViewerPage', () => {
   it('renders empty state by default', () => {
-    const bridge = createBridgeMock();
+    const runtimeGateway = createRuntimeGatewayMock();
     const service = createCardServiceMock();
 
-    render(<ViewerPage bridgeClient={bridge} cardService={service} />);
+    render(<ViewerPage runtimeGateway={runtimeGateway} cardService={service} />);
 
     expect(screen.getByText('打开卡片开始查看')).toBeInTheDocument();
   });
 
   it('shows unsupported state when opening .box file', async () => {
-    const bridge = createBridgeMock({
+    const runtimeGateway = createRuntimeGatewayMock({
       showOpenFileDialog: vi.fn(async () => '/tmp/demo.box'),
     });
     const service = createCardServiceMock();
 
-    render(<ViewerPage bridgeClient={bridge} cardService={service} />);
+    render(<ViewerPage runtimeGateway={runtimeGateway} cardService={service} />);
 
     fireEvent.click(screen.getAllByText('打开文件')[0]);
 
@@ -66,7 +71,7 @@ describe('ViewerPage', () => {
 
   it('shows loading state when opening .card', async () => {
     let resolveRead: (value: Uint8Array) => void = () => undefined;
-    const bridge = createBridgeMock({
+    const runtimeGateway = createRuntimeGatewayMock({
       showOpenFileDialog: vi.fn(async () => '/tmp/demo.card'),
       readFileAsBytes: vi.fn(
         async () =>
@@ -77,7 +82,7 @@ describe('ViewerPage', () => {
     });
     const service = createCardServiceMock();
 
-    render(<ViewerPage bridgeClient={bridge} cardService={service} />);
+    render(<ViewerPage runtimeGateway={runtimeGateway} cardService={service} />);
 
     fireEvent.click(screen.getAllByText('打开文件')[0]);
 
@@ -93,7 +98,7 @@ describe('ViewerPage', () => {
   });
 
   it('shows error state when file read fails', async () => {
-    const bridge = createBridgeMock({
+    const runtimeGateway = createRuntimeGatewayMock({
       showOpenFileDialog: vi.fn(async () => '/tmp/demo.card'),
       readFileAsBytes: vi.fn(async () => {
         throw new Error('read failed');
@@ -101,7 +106,7 @@ describe('ViewerPage', () => {
     });
     const service = createCardServiceMock();
 
-    render(<ViewerPage bridgeClient={bridge} cardService={service} />);
+    render(<ViewerPage runtimeGateway={runtimeGateway} cardService={service} />);
 
     fireEvent.click(screen.getAllByText('打开文件')[0]);
 
@@ -112,10 +117,10 @@ describe('ViewerPage', () => {
   });
 
   it('supports drag-and-drop without native file path', async () => {
-    const bridge = createBridgeMock();
+    const runtimeGateway = createRuntimeGatewayMock();
     const service = createCardServiceMock();
 
-    render(<ViewerPage bridgeClient={bridge} cardService={service} />);
+    render(<ViewerPage runtimeGateway={runtimeGateway} cardService={service} />);
 
     const droppedFile = {
       name: 'drag.card',
@@ -139,10 +144,10 @@ describe('ViewerPage', () => {
   });
 
   it('supports keyboard zoom shortcuts', async () => {
-    const bridge = createBridgeMock();
+    const runtimeGateway = createRuntimeGatewayMock();
     const service = createCardServiceMock();
 
-    render(<ViewerPage bridgeClient={bridge} cardService={service} />);
+    render(<ViewerPage runtimeGateway={runtimeGateway} cardService={service} />);
     const content = screen.getByTestId('card-content');
 
     expect(content).toHaveStyle({ transform: 'scale(1)' });
