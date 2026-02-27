@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeBase64ToBytes } from '@/utils/base64';
+import { decodeBase64ToBytes } from '@chips/sdk';
 
 describe('decodeBase64ToBytes', () => {
   it('decodes base64 content to Uint8Array', () => {

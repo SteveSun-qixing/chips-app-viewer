@@ -28,6 +28,8 @@ export interface ViewerCardService {
     container: HTMLElement,
     options?: CardRenderOptions,
   ): Promise<CardMountResult>;
+  broadcastThemeChange(css: string, tokens: Record<string, string>, themeId?: string): void;
+  broadcastLanguageChange(locale: string, vocabulary?: Record<string, string>, vocabularyVersion?: string): void;
   destroyCurrentCard(): void;
   destroy(): void;
 }
@@ -205,6 +207,14 @@ export class CardService implements ViewerCardService {
 
   public registerRenderer(cardType: string, code: RendererCode): void {
     this.fetcher.registerRenderer(cardType, code);
+  }
+
+  public broadcastThemeChange(css: string, tokens: Record<string, string>, themeId?: string): void {
+    this.runtimeProtocolHost.broadcastThemeChange(css, tokens, themeId);
+  }
+
+  public broadcastLanguageChange(locale: string, vocabulary?: Record<string, string>, vocabularyVersion?: string): void {
+    this.runtimeProtocolHost.broadcastLanguageChange(locale, vocabulary, vocabularyVersion);
   }
 
   public destroyCurrentCard(): void {

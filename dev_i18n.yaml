@@ -1,11 +1,24 @@
 # 开发阶段词汇表
 # 打包时会自动替换为系统词汇编码
 
-plugin:
-  name: "chips-app-viewer"
-  description: "Chips Viewer app plugin"
-
-common:
-  loading: "加载中..."
-  error: "发生错误"
-  retry: "重试"
+i18n:
+  plugin:
+    "699100": "薯片卡片查看器"
+    "699101": "薯片生态卡片查看插件。"
+  viewer:
+    "300001": "Chips Viewer"
+    "300002": "当前阶段不支持 .box 查看，请改为打开 .card 文件。"
+    "300003": "Unsupported file type: {file}"
+    "300004": "Loading card..."
+    "300005": "无法打开卡片"
+    "300006": "Unknown error"
+    "300007": "关闭"
+    "300008": "重新打开"
+    "300009": ".box 暂不支持"
+    "300010": "当前阶段不支持 .box 查看。"
+    "300011": "打开卡片开始查看"
+    "300012": "支持通过对话框、拖拽或启动参数加载 `.card` 文件。"
+    "300013": "打开文件"
+    "300014": "打开 .card"
+    "300015": "Drop a `.card` file to open"
+    "300016": "Open card file"

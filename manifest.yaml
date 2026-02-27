@@ -1,10 +1,10 @@
 schemaVersion: "1.0.0"
 id: "chips-official.viewer"
-name: "Chips Viewer"
+name: "i18n.plugin.699100"
 version: "1.0.0"
 type: "app"
 publisher: "chips-official"
-description: "Card viewer app plugin for Chips ecosystem."
+description: "i18n.plugin.699101"
 icon: "assets/icon.png"
 
 entry:
@@ -24,6 +24,26 @@ capabilities:
 
 compatibility:
   host: "^1.0.0"
+  sdk: ">=1.0.0"
+  platform:
+    - win32
+    - darwin
+    - linux
+
+locales:
+  default: "zh-CN"
+  supported:
+    - zh-CN
+    - en-US
+  path: "locales"
+
+ui:
+  layout:
+    owner: page
+    unit: cpx
+    baseWidth: 1024
+    contract: "./contracts/page-layout.contract.json"
+    minFunctionalSet: "./contracts/min-functional-set.json"
 
 window:
   width: 1200

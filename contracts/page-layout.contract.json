@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "chips-app-viewer page layout contract",
+  "type": "object",
+  "properties": {
+    "owner": { "const": "page" },
+    "unit": { "const": "cpx" },
+    "baseWidth": { "const": 1024 }
+  },
+  "required": ["owner", "unit", "baseWidth"]
+}

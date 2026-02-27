@@ -81,11 +81,37 @@ describe('CardRuntimeProtocolHost', () => {
     vi.restoreAllMocks();
   });
 
-  it('sends init envelope after iframe ready', () => {
+  it('sends init envelope after iframe ready', async () => {
     const runtime = createRuntimeIframeMock();
+    const invokeBridge = vi.fn(async (namespace: string, action: string) => {
+      if (namespace === 'theme' && action === 'getCurrent') {
+        return { themeId: 'chips-official.default-theme' };
+      }
+      if (namespace === 'theme' && action === 'resolve') {
+        return {
+          resolvedThemeId: 'chips-official.default-theme',
+          mergedTokens: {
+            '--chips-sys-color-brand': '#3b82f6',
+          },
+        };
+      }
+      if (namespace === 'theme' && action === 'getAllCss') {
+        return {
+          css: {
+            tokens: ':root { --chips-sys-color-brand: #3b82f6; }',
+            components: '.chips-button { color: var(--chips-sys-color-brand); }',
+          },
+        };
+      }
+      if (namespace === 'i18n' && action === 'getCurrent') {
+        return { locale: 'en-US' };
+      }
+
+      return undefined;
+    });
     const host = new CardRuntimeProtocolHost({
       localeProvider: () => 'en-US',
-      invokeBridge: vi.fn(async () => undefined),
+      invokeBridge,
     });
 
     host.attachSessions([createSessionInput(runtime.iframe)]);
@@ -93,6 +119,7 @@ describe('CardRuntimeProtocolHost', () => {
       mode: 'renderer',
       protocolVersion: '1.0.0',
     });
+    await flushRuntimeTasks();
 
     expect(runtime.postMessage).toHaveBeenCalledTimes(1);
     const [message, targetOrigin] = runtime.postMessage.mock.calls[0] as [Record<string, unknown>, string];
@@ -107,6 +134,13 @@ describe('CardRuntimeProtocolHost', () => {
     expect(payload.pluginVersion).toBe('2.1.0');
     expect(payload.locale).toBe('en-US');
     expect(payload.mode).toBe('renderer');
+    expect(payload.theme).toEqual({
+      css: ':root { --chips-sys-color-brand: #3b82f6; }\n.chips-button { color: var(--chips-sys-color-brand); }',
+      tokens: {
+        '--chips-sys-color-brand': '#3b82f6',
+      },
+    });
+    expect(payload.themeId).toBe('chips-official.default-theme');
 
     host.destroy();
   });
@@ -118,7 +152,9 @@ describe('CardRuntimeProtocolHost', () => {
 
     host.attachSessions([createSessionInput(runtime.iframe)]);
     dispatchRuntimeMessage(runtime.sourceWindow, 'ready', { mode: 'renderer' }, 'https://trusted.local');
+    await flushRuntimeTasks();
     runtime.postMessage.mockClear();
+    invokeBridge.mockClear();
 
     dispatchRuntimeMessage(
       runtime.sourceWindow,
@@ -145,7 +181,9 @@ describe('CardRuntimeProtocolHost', () => {
 
     host.attachSessions([createSessionInput(runtime.iframe)]);
     dispatchRuntimeMessage(runtime.sourceWindow, 'ready', { mode: 'renderer' });
+    await flushRuntimeTasks();
     runtime.postMessage.mockClear();
+    invokeBridge.mockClear();
 
     dispatchRuntimeMessage(runtime.sourceWindow, 'bridge-request', {
       requestId: 'req-bridge-001',
@@ -178,6 +216,7 @@ describe('CardRuntimeProtocolHost', () => {
 
     host.attachSessions([createSessionInput(runtime.iframe)]);
     dispatchRuntimeMessage(runtime.sourceWindow, 'ready', { mode: 'renderer' });
+    await flushRuntimeTasks();
     runtime.postMessage.mockClear();
 
     dispatchRuntimeMessage(runtime.sourceWindow, 'bridge-request', {
@@ -200,12 +239,13 @@ describe('CardRuntimeProtocolHost', () => {
     host.destroy();
   });
 
-  it('applies resize payload to iframe height', () => {
+  it('applies resize payload to iframe height', async () => {
     const runtime = createRuntimeIframeMock();
     const host = new CardRuntimeProtocolHost({ invokeBridge: vi.fn(async () => undefined) });
 
     host.attachSessions([createSessionInput(runtime.iframe)]);
     dispatchRuntimeMessage(runtime.sourceWindow, 'ready', { mode: 'renderer' });
+    await flushRuntimeTasks();
     dispatchRuntimeMessage(runtime.sourceWindow, 'resize', {
       width: 480,
       height: 296.6,
@@ -228,7 +268,9 @@ describe('CardRuntimeProtocolHost', () => {
       }),
     ]);
     dispatchRuntimeMessage(runtime.sourceWindow, 'ready', { mode: 'renderer' });
+    await flushRuntimeTasks();
     runtime.postMessage.mockClear();
+    invokeBridge.mockClear();
 
     dispatchRuntimeMessage(runtime.sourceWindow, 'resource-request', {
       requestId: 'req-resource-001',
@@ -267,7 +309,9 @@ describe('CardRuntimeProtocolHost', () => {
 
     host.attachSessions([createSessionInput(runtime.iframe, {})]);
     dispatchRuntimeMessage(runtime.sourceWindow, 'ready', { mode: 'renderer' });
+    await flushRuntimeTasks();
     runtime.postMessage.mockClear();
+    invokeBridge.mockClear();
 
     dispatchRuntimeMessage(runtime.sourceWindow, 'resource-request', {
       requestId: 'req-resource-002',

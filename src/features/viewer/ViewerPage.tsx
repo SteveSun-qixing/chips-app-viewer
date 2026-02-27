@@ -1,14 +1,27 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type DragEvent, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type RefObject,
+} from 'react';
+import { ChipsCardShell } from '@chips/component-library';
 
 import { getCardService, type ViewerCardService } from '@/services/card-service';
 import { getViewerRuntimeGateway, type ViewerRuntimeGateway } from '@/services/viewer-runtime-gateway';
 import { createInitialViewerState, viewerReducer } from '@/stores/viewer-store';
+import { normalizeViewerLocale, translateViewer } from '@/i18n';
 import { extractLaunchFilePath } from '@/utils/plugin-init';
 import { detectViewerFileKind, getFileNameFromPath, getNativeDroppedFilePath } from '@/utils/file-routing';
 import { ViewerStateOverlay } from './ViewerStateOverlay';
 
-const DEFAULT_WINDOW_TITLE = 'Chips Viewer';
-const UNSUPPORTED_BOX_MESSAGE = '当前阶段不支持 .box 查看，请改为打开 .card 文件。';
+const PAGE_BASE_WIDTH_CPX = 1024;
+const MIN_LAYOUT_SCALE = 0.5;
+const MAX_LAYOUT_SCALE = 2;
 
 interface ViewerPageProps {
   runtimeGateway?: ViewerRuntimeGateway;
@@ -75,11 +88,18 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
 
   const [viewerState, dispatch] = useReducer(viewerReducer, undefined, createInitialViewerState);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [locale, setLocale] = useState<string>('zh-CN');
+  const [layoutScale, setLayoutScale] = useState(1);
 
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const desktopRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const observerRef = useRef<MutationObserver | null>(null);
   const openTicketRef = useRef(0);
+  const t = useCallback(
+    (key: string, params?: Record<string, string | number>) => translateViewer(locale, key, params),
+    [locale],
+  );
 
   const injectWheelForwarder = useCallback((iframe: HTMLIFrameElement) => {
     iframe.addEventListener('load', () => {
@@ -140,14 +160,14 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
 
   const syncWindowTitle = useCallback(
     async (path: string | null) => {
-      const nextTitle = path ? `${getFileNameFromPath(path)} - ${DEFAULT_WINDOW_TITLE}` : DEFAULT_WINDOW_TITLE;
+      const defaultWindowTitle = t('i18n.viewer.300001');
       try {
-        await runtime.setWindowTitle(nextTitle);
+        await runtime.setWindowTitle(path ? `${getFileNameFromPath(path)} - ${defaultWindowTitle}` : defaultWindowTitle);
       } catch (error) {
         console.warn('[Viewer] Failed to set window title:', resolveErrorMessage(error));
       }
     },
-    [runtime],
+    [runtime, t],
   );
 
   const closeCard = useCallback(() => {
@@ -183,7 +203,7 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
       if (!mountResult.success) {
         dispatch({
           type: 'set-error',
-          message: mountResult.error ?? 'Card render failed',
+          message: mountResult.error ?? t('i18n.viewer.300017'),
         });
         return;
       }
@@ -191,7 +211,7 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
       reconnectIframeObserver();
       dispatch({ type: 'set-ready', cardName: parsedCard.metadata?.name ?? null });
     },
-    [reconnectIframeObserver, service],
+    [reconnectIframeObserver, service, t],
   );
 
   const openByPath = useCallback(
@@ -207,7 +227,7 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
         dispatch({
           type: 'set-unsupported',
           filePath: normalizedPath,
-          message: UNSUPPORTED_BOX_MESSAGE,
+          message: t('i18n.viewer.300002'),
         });
         await syncWindowTitle(normalizedPath);
         return;
@@ -216,7 +236,7 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
       if (fileKind !== 'card') {
         dispatch({
           type: 'set-error',
-          message: `Unsupported file type: ${getFileNameFromPath(normalizedPath)}`,
+          message: t('i18n.viewer.300003', { file: getFileNameFromPath(normalizedPath) }),
         });
         await syncWindowTitle(null);
         return;
@@ -243,12 +263,14 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
         });
       }
     },
-    [openCardFromBytes, runtime, service, syncWindowTitle],
+    [openCardFromBytes, runtime, service, syncWindowTitle, t],
   );
 
   const openByDialog = useCallback(async (): Promise<void> => {
     try {
-      const selectedPath = await runtime.showOpenFileDialog();
+      const selectedPath = await runtime.showOpenFileDialog({
+        title: t('i18n.viewer.300016'),
+      });
       if (!selectedPath) {
         return;
       }
@@ -260,7 +282,7 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
         message: resolveErrorMessage(error),
       });
     }
-  }, [openByPath, runtime]);
+  }, [openByPath, runtime, t]);
 
   const openDroppedFile = useCallback(
     async (file: File): Promise<void> => {
@@ -281,7 +303,7 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
         dispatch({
           type: 'set-unsupported',
           filePath: pseudoPath,
-          message: UNSUPPORTED_BOX_MESSAGE,
+          message: t('i18n.viewer.300002'),
         });
         await syncWindowTitle(pseudoPath);
         return;
@@ -290,7 +312,9 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
       if (fileKind !== 'card') {
         dispatch({
           type: 'set-error',
-          message: `Unsupported file type: ${pseudoPath || 'unknown file'}`,
+          message: t('i18n.viewer.300003', {
+            file: pseudoPath || t('i18n.viewer.300006'),
+          }),
         });
         return;
       }
@@ -318,7 +342,7 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
         });
       }
     },
-    [openByPath, openCardFromBytes, service, syncWindowTitle],
+    [openByPath, openCardFromBytes, service, syncWindowTitle, t],
   );
 
   const handleDragOver = useCallback((event: DragEvent<HTMLElement>) => {
@@ -367,14 +391,96 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
   }, [openByPath, runtime]);
 
   useEffect(() => {
-    const removeThemeChanged = runtime.onThemeChanged(() => undefined);
-    const removeLanguageChanged = runtime.onLanguageChanged(() => undefined);
+    let cancelled = false;
+
+    void runtime
+      .getCurrentLocale()
+      .then((currentLocale) => {
+        if (cancelled) {
+          return;
+        }
+        setLocale(normalizeViewerLocale(currentLocale));
+      })
+      .catch(() => {
+        // ignore locale bootstrap failures
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [runtime]);
+
+  useEffect(() => {
+    const removeThemeChanged = runtime.onThemeChanged(async () => {
+      try {
+        const snapshot = await runtime.getThemeRuntimeSnapshot();
+        service.broadcastThemeChange(snapshot.css, snapshot.tokens, snapshot.themeId);
+      } catch {
+        // theme fetch failed -- no broadcast
+      }
+    });
+    const removeLanguageChanged = runtime.onLanguageChanged((payload) => {
+      const payloadLocale = payload.locale ?? payload.language ?? null;
+      if (payloadLocale) {
+        const nextLocale = normalizeViewerLocale(payloadLocale);
+        setLocale(nextLocale);
+        service.broadcastLanguageChange(nextLocale);
+        return;
+      }
+
+      void runtime
+        .getCurrentLocale()
+        .then((currentLocale) => {
+          const nextLocale = normalizeViewerLocale(currentLocale);
+          setLocale(nextLocale);
+          service.broadcastLanguageChange(nextLocale);
+        })
+        .catch(() => {
+          // locale fetch failed -- no broadcast
+        });
+    });
 
     return () => {
       removeThemeChanged();
       removeLanguageChanged();
     };
-  }, [runtime]);
+  }, [runtime, service]);
+
+  useEffect(() => {
+    const element = shellRef.current;
+    if (!element) {
+      return;
+    }
+
+    const updateScale = () => {
+      const width = element.clientWidth;
+      if (!Number.isFinite(width) || width <= 0) {
+        return;
+      }
+
+      const nextScale = width / PAGE_BASE_WIDTH_CPX;
+      const normalizedScale = Math.min(MAX_LAYOUT_SCALE, Math.max(MIN_LAYOUT_SCALE, nextScale));
+      setLayoutScale(Number(normalizedScale.toFixed(4)));
+    };
+
+    updateScale();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateScale);
+      return () => {
+        window.removeEventListener('resize', updateScale);
+      };
+    }
+
+    const observer = new ResizeObserver(() => {
+      updateScale();
+    });
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -451,31 +557,51 @@ export function ViewerPage({ runtimeGateway, cardService }: ViewerPageProps) {
     }),
     [viewerState.zoom],
   );
+  const shellStyle = useMemo(
+    () =>
+      ({
+        '--viewer-layout-scale': String(layoutScale),
+      }) as CSSProperties,
+    [layoutScale],
+  );
 
   return (
     <div
+      ref={shellRef}
       className={`viewer-shell ${isDragOver ? 'viewer-shell--drag-over' : ''}`}
+      style={shellStyle}
+      data-scope="viewer.page"
+      data-state={viewerState.mode}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <main ref={desktopRef} className="viewer-desktop">
-        <section className="viewer-card-shell">
-          <div ref={contentRef} className="viewer-card-content" style={scaledStyle} data-testid="card-content" />
-        </section>
+      <main ref={desktopRef} className="viewer-desktop" data-part="desktop">
+        <div className="viewer-card-shell-host" data-part="card-shell">
+          <ChipsCardShell className="viewer-card-shell">
+            <div
+              ref={contentRef}
+              className="viewer-card-content"
+              style={scaledStyle}
+              data-part="card-content"
+              data-testid="card-content"
+            />
+          </ChipsCardShell>
+        </div>
 
         <ViewerStateOverlay
           mode={viewerState.mode}
           errorMessage={viewerState.errorMessage}
           unsupportedMessage={viewerState.unsupportedMessage}
+          t={t}
           onOpenFile={() => void openByDialog()}
           onCloseCard={closeCard}
         />
       </main>
 
       {isDragOver ? (
-        <div className="viewer-drop-hint" role="status">
-          <p>Drop a `.card` file to open</p>
+        <div className="viewer-drop-hint" role="status" data-part="drop-hint">
+          <p>{t('i18n.viewer.300015')}</p>
         </div>
       ) : null}
     </div>

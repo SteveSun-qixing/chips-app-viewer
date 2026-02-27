@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "chips-app-viewer min functional set",
+  "type": "array",
+  "items": { "type": "string" },
+  "default": ["open", "view", "reopen", "close"]
+}

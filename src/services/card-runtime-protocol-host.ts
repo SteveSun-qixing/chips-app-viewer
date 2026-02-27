@@ -11,6 +11,11 @@ import {
   type CardRuntimeResourceRequestPayload,
 } from '@chips/sdk/card-runtime';
 import { RuntimeClient } from '@chips/sdk';
+import {
+  getCurrentViewerLocale,
+  getViewerThemeRuntimeSnapshot,
+  type ViewerThemeRuntimeInvoke,
+} from '@/services/viewer-theme-runtime';
 
 interface CardRuntimeResourceFetchResponse {
   data: string;
@@ -284,7 +289,7 @@ export class CardRuntimeProtocolHost {
     const message = event.data;
     switch (message.type) {
       case 'ready':
-        this.handleReady(event.origin, session, message.payload);
+        void this.handleReady(event.origin, session, message.payload);
         return;
       case 'bridge-request':
         void this.handleBridgeRequest(session, message.payload);
@@ -300,7 +305,7 @@ export class CardRuntimeProtocolHost {
     }
   }
 
-  private handleReady(origin: string, session: CardRuntimeProtocolSession, payload: unknown): void {
+  private async handleReady(origin: string, session: CardRuntimeProtocolSession, payload: unknown): Promise<void> {
     if (!isRecord(payload)) {
       return;
     }
@@ -316,7 +321,31 @@ export class CardRuntimeProtocolHost {
 
     session.initialized = true;
 
-    const locale = this.localeProvider();
+    let themeCss = '';
+    let themeTokens: Record<string, string> = {};
+    let themeId = session.themeId ?? DEFAULT_THEME_ID;
+    let locale = this.localeProvider();
+    const runtimeInvoke: ViewerThemeRuntimeInvoke = async <T = unknown>(
+      namespace: string,
+      action: string,
+      params?: unknown,
+    ): Promise<T> => this.invokeBridge(namespace, action, params) as Promise<T>;
+
+    try {
+      const themeSnapshot = await getViewerThemeRuntimeSnapshot(runtimeInvoke);
+      themeCss = themeSnapshot.css;
+      themeTokens = themeSnapshot.tokens;
+      themeId = themeSnapshot.themeId;
+    } catch {
+      // fallback to defaults — do not block init
+    }
+
+    try {
+      locale = await getCurrentViewerLocale(runtimeInvoke);
+    } catch {
+      // fallback to locale provider
+    }
+
     const initPayload: CardRuntimeInitPayload = {
       config: session.config,
       bridge: {
@@ -325,8 +354,8 @@ export class CardRuntimeProtocolHost {
         ...(session.origin && session.origin !== 'null' ? { trustedOrigin: session.origin } : {}),
       },
       theme: {
-        css: '',
-        tokens: {},
+        css: themeCss,
+        tokens: themeTokens,
       },
       resources: {
         cardId: session.cardId,
@@ -346,7 +375,7 @@ export class CardRuntimeProtocolHost {
       },
       pluginVersion: session.pluginVersion ?? DEFAULT_PLUGIN_VERSION,
       hostVersion: DEFAULT_HOST_VERSION,
-      themeId: session.themeId ?? DEFAULT_THEME_ID,
+      themeId,
       resourceMap: session.resourceMap,
       mode: 'renderer',
       readonly: true,
@@ -514,6 +543,24 @@ export class CardRuntimeProtocolHost {
     }
 
     return [...candidates];
+  }
+
+  public broadcastThemeChange(css: string, tokens: Record<string, string>, themeId?: string): void {
+    for (const session of this.sessionsByWindow.values()) {
+      if (!session.initialized) {
+        continue;
+      }
+      this.postMessage(session, 'theme-change', { themeId, theme: { css, tokens } });
+    }
+  }
+
+  public broadcastLanguageChange(locale: string, vocabulary?: Record<string, string>, vocabularyVersion?: string): void {
+    for (const session of this.sessionsByWindow.values()) {
+      if (!session.initialized) {
+        continue;
+      }
+      this.postMessage(session, 'language-change', { locale, vocabulary: vocabulary ?? {}, vocabularyVersion });
+    }
   }
 
   private postMessage<TPayload>(

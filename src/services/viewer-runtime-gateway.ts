@@ -17,6 +17,11 @@ import {
   type RuntimeInvokeOptions,
   type StandardError,
 } from '@chips/sdk';
+import {
+  getCurrentViewerLocale,
+  getViewerThemeRuntimeSnapshot,
+  type ViewerThemeRuntimeSnapshot,
+} from '@/services/viewer-theme-runtime';
 
 import type { PluginInitPayload } from '@/types/plugin-init';
 
@@ -41,7 +46,7 @@ export interface ViewerRuntimeGateway {
     params?: unknown,
     options?: RuntimeInvokeOptions,
   ) => Promise<T>;
-  showOpenFileDialog: () => Promise<string | null>;
+  showOpenFileDialog: (options?: { title?: string }) => Promise<string | null>;
   readFileAsBytes: (path: string) => Promise<Uint8Array>;
   setWindowTitle: (title: string) => Promise<void>;
   toggleFullScreen: () => Promise<void>;
@@ -50,6 +55,8 @@ export interface ViewerRuntimeGateway {
   onPluginInit: (handler: (payload: PluginInitPayload) => void) => () => void;
   onThemeChanged: (handler: (payload: ViewerThemeChangedPayload) => void) => () => void;
   onLanguageChanged: (handler: (payload: ViewerLanguageChangedPayload) => void) => () => void;
+  getThemeRuntimeSnapshot: () => Promise<ViewerThemeRuntimeSnapshot>;
+  getCurrentLocale: () => Promise<string>;
   warmupPluginContext: () => Promise<void>;
 }
 
@@ -201,9 +208,10 @@ export function createViewerRuntimeGateway(): ViewerRuntimeGateway {
 
   return {
     invoke,
-    async showOpenFileDialog(): Promise<string | null> {
+    async showOpenFileDialog(options?: { title?: string }): Promise<string | null> {
+      const title = options?.title?.trim();
       const selected = await invoke<string[] | null>('dialog', 'open', {
-        title: 'Open card file',
+        ...(title ? { title } : {}),
         filters: [
           { name: 'Chips Files', extensions: ['card', 'box'] },
           { name: 'Card Files', extensions: ['card'] },
@@ -242,6 +250,8 @@ export function createViewerRuntimeGateway(): ViewerRuntimeGateway {
     onPluginInit: (handler: (payload: PluginInitPayload) => void) => subscribePluginInit(handler),
     onThemeChanged: (handler: (payload: ViewerThemeChangedPayload) => void) => theme.onChanged(handler),
     onLanguageChanged: (handler: (payload: ViewerLanguageChangedPayload) => void) => i18n.onChanged(handler),
+    getThemeRuntimeSnapshot: () => getViewerThemeRuntimeSnapshot(invoke),
+    getCurrentLocale: () => getCurrentViewerLocale(invoke),
     async warmupPluginContext(): Promise<void> {
       try {
         await Promise.allSettled([
